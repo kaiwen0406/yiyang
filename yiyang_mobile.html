@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>羊了个羊 - 手机版</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    touch-action: manipulation;
+  }
+  body {
+    font-family: -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    background: #d7302a;
+    background: linear-gradient(180deg, #c0271e 0%, #a81b14 40%, #8a140d 100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    height: 100vh;
+    user-select: none;
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* 顶部 */
+  .header {
+    width: 100%;
+    padding: 12px 16px 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .level-badge {
+    background: linear-gradient(135deg, #FFD700, #FFA500);
+    color: #8a140d;
+    font-weight: bold;
+    font-size: 13px;
+    padding: 4px 14px;
+    border-radius: 20px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+  }
+  .title {
+    color: #fff;
+    font-size: 22px;
+    font-weight: bold;
+    text-shadow: 0 2px 4px rgba(0,0,0,0.3);
+    letter-spacing: 2px;
+  }
+  .score-box {
+    background: rgba(0,0,0,0.25);
+    border-radius: 20px;
+    padding: 4px 14px;
+    color: #FFD700;
+    font-size: 13px;
+    font-weight: bold;
+  }
+
+  /* 剩余指示条 */
+  .progress-bar {
+    width: calc(100% - 32px);
+    height: 6px;
+    background: rgba(0,0,0,0.3);
+    border-radius: 3px;
+    overflow: hidden;
+    margin-bottom: 6px;
+    flex-shrink: 0;
+  }
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #FFD700, #FF8C00);
+    border-radius: 3px;
+    transition: width 0.4s ease;
+  }
+
+  /* 游戏区域 */
+  .game-area {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    padding: 0 8px;
+    min-height: 0;
+  }
+  #board {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    max-width: 360px;
+  }
+
+  /* 砖块 */
+  .tile {
+    width: 42px;
+    height: 50px;
+    margin: 3px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26px;
+    cursor: pointer;
+    position: relative;
+    transition: transform 0.12s, opacity 0.12s, box-shadow 0.12s;
+    flex-shrink: 0;
+    border: 2px solid rgba(255,255,255,0.18);
+  }
+  .tile::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 6px;
+    background: linear-gradient(145deg, rgba(255,255,255,0.22) 0%, transparent 50%);
+    pointer-events: none;
+  }
+  .tile:active:not(.blocked):not(.removing) { transform: scale(0.95); }
+  .tile:hover:not(.blocked):not(.removing) { transform: scale(1.08); }
+  .tile.selected {
+    transform: scale(1.12);
+    box-shadow: 0 0 0 3px #FFD700, 0 0 18px rgba(255,215,0,0.7);
+    z-index: 10;
+    animation: bob 0.5s ease infinite alternate;
+  }
+  @keyframes bob {
+    from { transform: scale(1.12) translateY(0); }
+    to { transform: scale(1.12) translateY(-3px); }
+  }
+  .tile.blocked {
+    opacity: 0.35;
+    cursor: not-allowed;
+    filter: brightness(0.6);
+  }
+  .tile.removing {
+    animation: removePop 0.35s ease forwards;
+    z-index: 20;
+    pointer-events: none;
+  }
+  @keyframes removePop {
+    0% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.35); opacity: 0.7; }
+    100% { transform: scale(0) rotate(15deg); opacity: 0; }
+  }
+  .tile.hint {
+    animation: hintFlash 1.2s ease forwards;
+  }
+  @keyframes hintFlash {
+    0% { box-shadow: 0 0 0 3px #fff, 0 0 20px #fff; }
+    100% { box-shadow: none; }
+  }
+
+  /* 三个槽 */
+  .slots-container {
+    width: calc(100% - 16px);
+    max-width: 340px;
+    margin: 10px 0 6px;
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 12px;
+    background: rgba(0,0,0,0.3);
+    border-radius: 14px;
+    border: 1px solid rgba(255,215,0,0.2);
+    flex-shrink: 0;
+  }
+  .slot {
+    width: 56px;
+    height: 66px;
+    border: 2px dashed rgba(255,255,255,0.25);
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 30px;
+    background: rgba(255,255,255,0.05);
+    position: relative;
+    transition: all 0.2s;
+  }
+  .slot.filled {
+    border-style: solid;
+    border-color: rgba(255,215,0,0.5);
+    background: rgba(255,215,0,0.1);
+  }
+  .slot.danger {
+    border-color: #e94560 !important;
+    background: rgba(233,69,96,0.2) !important;
+    animation: slotWarn 0.6s ease infinite alternate;
+  }
+  @keyframes slotWarn {
+    from { box-shadow: 0 0 6px rgba(233,69,96,0.4); }
+    to { box-shadow: 0 0 14px rgba(233,69,96,0.8); }
+  }
+  .slot.eliminating {
+    animation: slotElim 0.4s ease forwards;
+  }
+  @keyframes slotElim {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.4); opacity: 0.6; }
+    100% { transform: scale(0); opacity: 0; }
+  }
+
+  /* 按钮 */
+  .btn-row {
+    display: flex;
+    gap: 12px;
+    padding: 8px 16px 14px;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .btn {
+    padding: 9px 24px;
+    border: none;
+    border-radius: 22px;
+    font-size: 14px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: all 0.15s;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .btn:active { transform: scale(0.94); }
+  .btn-hint { background: rgba(255,255,255,0.2); color: #fff; border: 1px solid rgba(255,255,255,0.3); }
+  .btn-restart { background: #e94560; color: #fff; }
+  .btn-shuffle { background: #FF8C00; color: #fff; }
+
+  /* Toast */
+  #toast {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) scale(0.8);
+    background: rgba(0,0,0,0.8);
+    color: #fff;
+    padding: 14px 28px;
+    border-radius: 12px;
+    font-size: 16px;
+    font-weight: bold;
+    z-index: 300;
+    opacity: 0;
+    transition: all 0.3s;
+    pointer-events: none;
+    text-align: center;
+  }
+  #toast.show {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  #toast.success { background: rgba(92,184,92,0.95); }
+  #toast.danger { background: rgba(233,69,96,0.95); }
+
+  /* 弹窗 */
+  #modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.75);
+    backdrop-filter: blur(10px);
+    align-items: center;
+    justify-content: center;
+    z-index: 200;
+  }
+  #modal.show { display: flex; }
+  .modal-box {
+    background: linear-gradient(180deg, #2a0e0a, #1a0806);
+    border: 2px solid rgba(255,215,0,0.4);
+    border-radius: 20px;
+    padding: 36px 40px;
+    text-align: center;
+    color: #fff;
+    width: 80%;
+    max-width: 300px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.8), 0 0 30px rgba(215,48,42,0.3);
+    animation: popIn 0.35s cubic-bezier(0.34,1.56,0.64,1);
+  }
+  @keyframes popIn {
+    from { transform: scale(0.6); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+  }
+  .modal-emoji { font-size: 60px; display: block; margin-bottom: 10px; }
+  .modal-title {
+    font-size: 24px;
+    font-weight: bold;
+    color: #FFD700;
+    margin-bottom: 6px;
+  }
+  .modal-sub { font-size: 14px; opacity: 0.65; margin-bottom: 8px; }
+  .modal-score {
+    font-size: 18px;
+    color: #fff;
+    margin: 10px 0;
+  }
+  .modal-score span { color: #FFD700; font-weight: bold; font-size: 22px; }
+  .modal-btn {
+    background: linear-gradient(135deg, #FFD700, #FF8C00);
+    border: none;
+    color: #8a140d;
+    font-size: 15px;
+    font-weight: bold;
+    padding: 11px 36px;
+    border-radius: 25px;
+    cursor: pointer;
+    margin-top: 12px;
+    width: 100%;
+  }
+  .modal-btn:active { transform: scale(0.96); }
+
+  /* 背景装饰 */
+  body::before {
+    content: '';
+    position: fixed;
+    bottom: -60px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 300px;
+    height: 300px;
+    background: radial-gradient(circle, rgba(215,48,42,0.4) 0%, transparent 70%);
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 0;
+  }
+  .header, .progress-bar, .game-area, .slots-container, .btn-row {
+    position: relative;
+    z-index: 1;
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="level-badge" id="levelBadge">第1关</div>
+  <div class="title">🐑 羊了个羊</div>
+  <div class="score-box" id="scoreBox">0分</div>
+</div>
+
+<div class="progress-bar">
+  <div class="progress-fill" id="progressFill" style="width:100%"></div>
+</div>
+
+<div class="game-area">
+  <div id="board"></div>
+</div>
+
+<div class="slots-container">
+  <div class="slot" id="slot0"></div>
+  <div class="slot" id="slot1"></div>
+  <div class="slot" id="slot2"></div>
+</div>
+
+<div class="btn-row">
+  <button class="btn btn-hint" onclick="doHint()">💡 提示</button>
+  <button class="btn btn-shuffle" onclick="doShuffle()">🔀 洗牌</button>
+  <button class="btn btn-restart" onclick="doRestart()">🔄 重开</button>
+</div>
+
+<div id="toast"></div>
+
+<div id="modal">
+  <div class="modal-box">
+    <span class="modal-emoji" id="mEmoji">🎉</span>
+    <div class="modal-title" id="mTitle">过关！</div>
+    <div class="modal-sub" id="mSub">太厉害了！</div>
+    <div class="modal-score">积分 <span id="mScore">+100</span></div>
+    <button class="modal-btn" id="mBtn" onclick="onModalBtn()">下一关 →</button>
+  </div>
+</div>
+
+<script>
+// ===== 图标（微信小程序风格，简洁彩色方块）=====
+const TILE_EMOJI = ['🌻','🌿','⭐','🔥','💎','🎵','🍀','🦋','🍎','🌸','🎁','🧸','🌺','☀️','🌈','🧱'];
+// 每个图标的HSL背景色
+const TILE_COLORS = [
+  ['#FFD93D','#f5c800'],['#6BCB77','#4db85e'],['#4D96FF','#3a7de8'],
+  ['#FF6B6B','#ee5a5a'],['#C9B1FF','#b49eff'],['#FF9A3C','#ee8833'],
+  ['#00D2D3','#00b8b9'],['#F5333F','#e02233'],['#7BED9F','#5fd883'],
+  ['#FFB8D0','#f59dbf'],['#C0A080','#a88b6b'],['#B8E994','#a5d980'],
+  ['#FF6F91','#f55f82'],['#FFC75F','#f5b84d'],['#845EC2','#6e44a8'],
+  ['#4B7BEC','#3d6bd9']
+];
+
+const CFGS = [
+  {pairs:6, cols:5}, {pairs:8, cols:6}, {pairs:10, cols:6},
+  {pairs:12, cols:7}, {pairs:14, cols:7}, {pairs:16, cols:8},
+  {pairs:18, cols:8}, {pairs:20, cols:9},
+];
+
+const SLOT_COUNT = 3;
+
+let level = 1, score = 0;
+let tiles = [];
+let selected = null;
+let slots = [null, null, null];
+let hintCD = false, busy = false;
+let nextId = 0;
+
+function $(id) { return document.getElementById(id); }
+
+function init() {
+  $('board').innerHTML = '';
+  tiles = [];
+  selected = null;
+  slots = [null, null, null];
+  slots.forEach((_, i) => {
+    const el = $('slot'+i);
+    el.className = 'slot';
+    el.textContent = '';
+  });
+
+  const cfg = CFGS[Math.min(level-1, CFGS.length-1)];
+  const {pairs, cols} = cfg;
+  const total = pairs * 2;
+
+  // 生成配对
+  let pool = [];
+  for(let i=0; i<pairs; i++) {
+    const idx = i % TILE_EMOJI.length;
+    pool.push(idx, idx);
+  }
+  for(let i=pool.length-1; i>0; i--) {
+    const j = Math.floor(Math.random()*(i+1));
+    [pool[i],pool[j]]=[pool[j],pool[i]];
+  }
+
+  // 排列（居中偏移）
+  const rows = Math.ceil(total / cols);
+  const boardW = Math.min(cols * 48, 340);
+  const offsetX = (boardW - cols * 48) / 2;
+
+  for(let i=0; i<total; i++) {
+    const r = Math.floor(i / cols);
+    const c = i % cols;
+    const idx = pool[i];
+    const id = nextId++;
+
+    const el = document.createElement('div');
+    el.className = 'tile';
+    el.dataset.id = id;
+    el.dataset.iconIdx = idx;
+    el.textContent = TILE_EMOJI[idx];
+
+    const [col1, col2] = TILE_COLORS[idx];
+    el.style.background = `linear-gradient(145deg, ${col1}, ${col2})`;
+
+    // 居中
+    const x = offsetX + c * 48;
+    const y = r * 58;
+    el.style.position = 'absolute';
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+
+    el.addEventListener('click', () => onTileClick(id));
+    $('board').style.width = boardW + 'px';
+    $('board').style.position = 'relative';
+    $('board').appendChild(el);
+    tiles.push({id, iconIdx: idx, el, removed: false, r, c});
+  }
+
+  // 设置board高度
+  const lastRow = Math.ceil(total / cols) - 1;
+  $('board').style.minHeight = ((lastRow + 1) * 58) + 'px';
+
+  levelUI();
+  updateProgress();
+}
+
+function levelUI() {
+  $('levelBadge').textContent = '第' + level + '关';
+  $('scoreBox').textContent = score + '分';
+}
+
+function updateProgress() {
+  const total = tiles.length;
+  const rem = tiles.filter(t => !t.removed).length;
+  const pct = (rem / total * 100);
+  $('progressFill').style.width = pct + '%';
+}
+
+function isBlocked(tile) {
+  if(tile.removed) return true;
+  const sameRow = tiles.filter(t => !t.removed && t.r === tile.r && t.id !== tile.id);
+  const leftBlock = sameRow.some(t => t.c < tile.c);
+  const rightBlock = sameRow.some(t => t.c > tile.c);
+  const upper = tiles.filter(t => !t.removed && t.r === tile.r - 1);
+  const lower = tiles.filter(t => !t.removed && t.r === tile.r + 1);
+  const upBlock = upper.some(t => Math.abs(t.c - tile.c) < 1.5);
+  const downBlock = lower.some(t => Math.abs(t.c - tile.c) < 1.5);
+  return (upBlock || downBlock) && (leftBlock || rightBlock);
+}
+
+function updateBlocked() {
+  tiles.forEach(t => {
+    if(t.removed) return;
+    t.el.classList.toggle('blocked', isBlocked(t));
+  });
+}
+
+function onTileClick(id) {
+  if(busy) return;
+  const tile = tiles.find(t => t.id === id);
+  if(!tile || tile.removed) return;
+
+  if(isBlocked(tile)) {
+    tile.el.style.animation = 'none';
+    tile.el.offsetHeight;
+    tile.el.style.animation = 'shake 0.3s ease';
+    return;
+  }
+
+  if(selected === tile) {
+    tile.el.classList.remove('selected');
+    selected = null;
+    return;
+  }
+
+  if(!selected) {
+    selected = tile;
+    tile.el.classList.add('selected');
+    return;
+  }
+
+  // 两个了
+  if(selected.iconIdx === tile.iconIdx) {
+    selected.el.classList.remove('selected');
+    selected.el.classList.add('removing');
+    tile.el.classList.add('removing');
+    busy = true;
+
+    setTimeout(() => {
+      selected.removed = true; tile.removed = true;
+      selected.el.style.display = 'none'; tile.el.style.display = 'none';
+      selected = null; busy = false;
+
+      addSlot(selected = null, tile.iconIdx, tile.iconIdx);
+      updateBlocked();
+      updateProgress();
+
+      if(tiles.every(t => t.removed)) {
+        setTimeout(() => showModal(true), 300);
+      } else if(slots.every(s => s !== null)) {
+        setTimeout(() => showModal(false), 300);
+      }
+    }, 350);
+  } else {
+    selected.el.classList.remove('selected');
+    tile.el.classList.add('selected');
+    selected = tile;
+  }
+}
+
+function addSlot(_, iconIdx, origIdx) {
+  // 找相同
+  for(let i=0; i<SLOT_COUNT; i++) {
+    if(slots[i] && slots[i] === iconIdx) {
+      // 三消
+      const el = $('slot'+i);
+      el.classList.add('eliminating');
+      setTimeout(() => {
+        slots[i] = null;
+        el.className = 'slot';
+        el.textContent = '';
+        score += 30;
+        levelUI();
+        toast('🎉 三消 +30！', 'success');
+      }, 380);
+      return;
+    }
+  }
+  // 找空位
+  for(let i=0; i<SLOT_COUNT; i++) {
+    if(!slots[i]) {
+      slots[i] = iconIdx;
+      const el = $('slot'+i);
+      el.textContent = TILE_EMOJI[iconIdx];
+      el.className = 'slot filled';
+      if(i === SLOT_COUNT-1) el.classList.add('danger');
+      return;
+    }
+  }
+}
+
+function showModal(win) {
+  const m = $('modal');
+  if(win) {
+    const bonus = 100 * level;
+    score += bonus;
+    $('mEmoji').textContent = '🎉';
+    $('mTitle').textContent = '第' + level + '关 · 过关！';
+    $('mSub').textContent = '太厉害了，羊了个羊！';
+    $('mScore').textContent = '+' + bonus;
+    $('mBtn').textContent = level >= CFGS.length ? '重新挑战 🎮' : '下一关 →';
+    level++;
+    if(level > CFGS.length) level = 1;
+  } else {
+    $('mEmoji').textContent = '💀';
+    $('mTitle').textContent = '挑战失败！';
+    $('mSub').textContent = '格子满了，继续努力！';
+    $('mScore').textContent = '0';
+    $('mBtn').textContent = '重新挑战 🔄';
+  }
+  levelUI();
+  m.classList.add('show');
+}
+
+function onModalBtn() {
+  $('modal').classList.remove('show');
+  init();
+}
+
+function doRestart() {
+  $('modal').classList.remove('show');
+  score = Math.max(0, score - 10);
+  levelUI();
+  init();
+}
+
+function doHint() {
+  if(hintCD) return;
+  const avail = tiles.filter(t => !t.removed && !isBlocked(t));
+  for(let i=0; i<avail.length; i++) {
+    for(let j=i+1; j<avail.length; j++) {
+      if(avail[i].iconIdx === avail[j].iconIdx) {
+        avail[i].el.classList.add('hint');
+        avail[j].el.classList.add('hint');
+        setTimeout(() => {
+          avail[i].el.classList.remove('hint');
+          avail[j].el.classList.remove('hint');
+        }, 1400);
+        hintCD = true;
+        setTimeout(() => { hintCD = false; }, 2500);
+        return;
+      }
+    }
+  }
+  toast('没有可消除的对了！', 'danger');
+}
+
+function doShuffle() {
+  const avail = tiles.filter(t => !t.removed);
+  const idxes = avail.map(t => t.iconIdx);
+  for(let i=idxes.length-1; i>0; i--) {
+    const j = Math.floor(Math.random()*(i+1));
+    [idxes[i],idxes[j]]=[idxes[j],idxes[i]];
+  }
+  avail.forEach((t, i) => {
+    t.iconIdx = idxes[i];
+    t.el.textContent = TILE_EMOJI[idxes[i]];
+    const [c1, c2] = TILE_COLORS[idxes[i]];
+    t.el.style.background = `linear-gradient(145deg, ${c1}, ${c2})`;
+  });
+  toast('🔀 已洗牌！', 'success');
+}
+
+function toast(msg, cls='') {
+  const t = $('toast');
+  t.textContent = msg;
+  t.className = cls ? cls : '';
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 1500);
+}
+
+// shake动画
+const s = document.createElement('style');
+s.textContent = `@keyframes shake {0%,100%{transform:translateX(0)}20%{transform:translateX(-5px)}40%{transform:translateX(5px)}60%{transform:translateX(-3px)}80%{transform:translateX(3px)}}`;
+document.head.appendChild(s);
+
+init();
+</script>
+</body>
+</html>
